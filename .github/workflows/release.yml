@@ -1,0 +1,71 @@
+name: Build and release
+
+# Push to main: test-build Windows and macOS (downloadable from the run page).
+# Push a version tag like v1.1.0: build both and attach them to that GitHub Release.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: '3.47.0'
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build windows --release
+      - name: Zip Windows build
+        shell: pwsh
+        run: |
+          $name = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "dev-$($env:GITHUB_SHA.Substring(0,7))" }
+          7z a -tzip "InvestmentTracker-$name-windows-x64.zip" ".\build\windows\x64\runner\Release\*"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: InvestmentTracker-*-windows-x64.zip
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: flutter build macos --release
+      - name: Zip macOS app
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then name="$GITHUB_REF_NAME"; else name="dev-${GITHUB_SHA::7}"; fi
+          ditto -c -k --sequesterRsrc --keepParent "build/macos/Build/Products/Release/Investment Tracker.app" "InvestmentTracker-$name-macos.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: InvestmentTracker-*-macos.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          fail_on_unmatched_files: true
