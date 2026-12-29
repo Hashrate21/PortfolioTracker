@@ -1,7 +1,8 @@
-name: Build and release
+name: Build macOS
 
-# Push to main: test-build Windows and macOS (downloadable from the run page).
-# Push a version tag like v1.1.0: build both and attach them to that GitHub Release.
+# Windows builds are made locally and attached to releases by hand.
+# Push to main: test-build the macOS app (downloadable from the run page).
+# Push a version tag like v1.1.0: build it and attach it to that GitHub Release.
 on:
   push:
     branches: [main]
@@ -12,28 +13,6 @@ env:
   FLUTTER_VERSION: '3.47.0'
 
 jobs:
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - run: flutter pub get
-      - run: flutter test
-      - run: flutter build windows --release
-      - name: Zip Windows build
-        shell: pwsh
-        run: |
-          $name = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "dev-$($env:GITHUB_SHA.Substring(0,7))" }
-          7z a -tzip "InvestmentTracker-$name-windows-x64.zip" ".\build\windows\x64\runner\Release\*"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          path: InvestmentTracker-*-windows-x64.zip
-
   macos:
     runs-on: macos-latest
     steps:
@@ -56,7 +35,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, macos]
+    needs: [macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
